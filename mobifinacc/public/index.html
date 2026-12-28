@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EKBN MobiFinAcc App</title>
+<meta name="claude:search" content="A phone-first finance and accounting app for a small business. Record sales, bills, receipts and payments, scan paper forms, track stock and customers, match bank and mobile money statements, and see a 30-day cash forecast with alerts. Black, white and grey with a yellow scan button. Also known as a bookkeeping app or accounts ledger.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1a19" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app"><p class="boot">Opening your books…</p></div>
+<dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<input type="file" id="photo" accept="image/*" hidden>
+<input type="file" id="file" hidden>
+<script type="module" src="app.js"></script>
+</body>
+</html>

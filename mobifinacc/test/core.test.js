@@ -174,3 +174,14 @@ test('roles and spreadsheet safety', () => {
   assert.ok(!allowed('owner', { type: 'pay.settle', payload: {} })); assert.ok(!allowed('owner', { type: 'doc.post', payload: { kind: 'sale', pos: {} } }));
   assert.equal(toCsv([['=1+1', '-5.20', 'a,b']]), "'=1+1,-5.20,\"a,b\"\r\n");
 });
+
+test('forecast expects usual supplier payments to go on after the last known bill', () => {
+  const s = emptyState(); let n = 0; const at = '2026-06-30', ev = (type, payload) => { const id = `f${++n}`; apply(s, { id, type, at: `${at}T00:00:00Z`, by: 't', payload }); return id; };
+  ev('org.setup', { name: 'F', currency: 'MWK' }); ev('party.save', { id: 'sup', name: 'Sup', kind: 'supplier', terms: 7 });
+  for (let k = 55; k >= 0; k--) {
+    const date = addDays(at, -k); ev('doc.post', { kind: 'sale', date, lines: [{ name: 'x', qty: 1000, price: 10000 }], payments: [{ acct: '1000', amount: 10000 }] });
+    if (k % 7 === 0) { ev('doc.post', { kind: 'purchase', date, party: 'sup', lines: [{ name: 'y', qty: 1000, price: 63000 }] }); if (k < 55 && k > 0) ev('doc.post', { kind: 'payment', date, party: 'sup', acct: '1000', amount: 63000 }); }
+  }
+  // 10,000 a day comes in and about 9,000 a day goes back out, so cash must not climb by 10,000 a day.
+  const f = cashForecast(s, at, 56), rise = f.end.v - f.points[0].v; assert.ok(rise < 56 * 10000 * 0.35, `rise ${rise}`); assert.ok(f.usualOut > 200000);
+});
