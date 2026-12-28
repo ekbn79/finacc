@@ -1,0 +1,6 @@
+node_modules/
+mobifinacc/data/
+.env
+*.mfb
+*.log
+.DS_Store
