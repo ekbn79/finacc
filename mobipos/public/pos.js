@@ -53,6 +53,11 @@ export class Pos extends EventTarget {
     for (const e of this.pending) b += accountDelta(e, id);
     return b;
   }
+  /** A limit of 0 in the books means that no limit is set. */
+  creditLeft(id) {
+    const c = this.customers.get(id);
+    return c?.credit_limit ? Math.max(0, c.credit_limit - this.owedBy(id)) : Infinity;
+  }
   get shift() {
     const at = this.events.findLastIndex(e => e.type === 'shift.opened' || e.type === 'shift.closed');
     if (at < 0 || this.events[at].type === 'shift.closed') return null;
@@ -111,7 +116,7 @@ export class Pos extends EventTarget {
       if (onAccount) {
         const c = this.customers.get(customer_id);
         if (!c) throw new Error('Choose a customer to sell on account');
-        if (this.owedBy(c.id) + onAccount > c.credit_limit) throw new Error(`${c.name} would go over their credit limit`);
+        if (onAccount > this.creditLeft(c.id)) throw new Error(`${c.name} would go over their credit limit`);
       }
       return { sale_no: null, cashier, customer_id, lines, ...sums,
         payments: payments.map(p => ({ method: p.method, amount: p.amount, provider: p.provider || null, reference: p.reference || null,

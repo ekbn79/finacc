@@ -7,6 +7,7 @@ It is an installable web app made of static files, with no build step and no run
 ```
 npm start        # http://localhost:8080, pairing code TRYMOB1P
 npm test
+npm run test:integration   # against the real server in ../mobifinacc, after its npm install
 ```
 `npm start` runs a **development stand-in** for the accounting app. It keeps data in memory only. Never use it for a real shop.
 Open `/?demo` for the sample shop, which runs wholly in the browser.
