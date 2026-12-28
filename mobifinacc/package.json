@@ -1,0 +1,24 @@
+{
+  "name": "mobifinacc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "EKBN MobiFinAcc App: mobile finance and accounting",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node server/main.js",
+    "test": "node --test test/*.test.js",
+    "restore": "node server/restore.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "nodemailer": "^11.4.1",
+    "qrcode": "^1.5.4"
+  },
+  "devDependencies": {
+    "@fontsource-variable/hanken-grotesk": "^6.0.1",
+    "playwright-core": "^1.66.1"
+  }
+}
