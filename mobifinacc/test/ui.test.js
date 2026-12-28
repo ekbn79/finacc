@@ -92,7 +92,7 @@ test('encrypted backup file opens with its passphrase', opt, async () => {
 test('every page opens at phone width with no sideways scroll, in the sample shop', opt, async () => {
   await go('adviser'); await page.getByLabel('Your question').fill('Can I restock?'); await page.getByRole('button', { name: 'Ask' }).click(); await page.getByText('Yes, you can restock.').waitFor();
   await go('mobipos'); await act('pair'); await field('6-digit').fill(await code()); await page.locator('#sheet button.primary').click(); await page.locator('#sheet .code').waitFor(); await page.locator('#sheet [data-close]').click();
-  for (const r of ['users', 'settings', 'integrity']) { await go(r); await page.waitForTimeout(200); await shot(`r-${r}`); }
+  for (const r of ['users', 'options', 'integrity']) { await go(r); await page.waitForTimeout(200); await shot(`r-${r}`); }
   await page.getByText(/^Check all/).click(); await page.getByText('Nothing has been changed').waitFor();
   await go('more'); await act('sample'); await page.getByText('Sample shop.').waitFor();
   for (const r of ['', 'alerts', 'forecast', 'money', 'account/1010', 'reconcile/1010', 'receivables', 'payables', 'payments', 'scan', 'stock', 'item/i3', 'more', 'contacts', 'party/c1', 'activity', 'reports', 'adviser', 'backup', 'integrity', 'options']) {
