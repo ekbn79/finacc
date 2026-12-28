@@ -7,7 +7,7 @@ MobiFinAcc runs at the web address and MobiPOS at `/pos/` below it. You need a p
 In the steps, `USER` is your cPanel username.
 
 ## 1. Put the files there
-In **Git Version Control**, choose Create, clone `https://github.com/ekbn79/finacc.git`, and set the path to `/home/USER/finacc`. If the repository is private, download it from GitHub as a ZIP (branch `main`), upload it in File Manager, extract it, and rename the folder to `finacc`.
+In **Git Version Control**, choose Create, clone `https://github.com/ekbn79/finacc.git`, and set the path to `/home/USER/finacc`. Then open Manage, and under Checked-Out Branch choose **`main`**, because the other branches are unfinished work. If that menu is missing, download it from GitHub as a ZIP (branch `main`), upload it in File Manager, extract it, and rename the folder to `finacc`.
 
 Do not put it inside `public_html`. The code and the books must not be reachable as web files.
 
