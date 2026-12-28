@@ -89,6 +89,15 @@ test('encrypted backup file opens with its passphrase', opt, async () => {
   const [dl] = await Promise.all([page.waitForEvent('download'), submit()]); const r = await openBackup(fs.readFileSync(await dl.path(), 'utf8'), 'a long passphrase'); assert.equal(r.blocks.length, srv.store.blocks.length);
   await act('backupnow'); await page.getByText('Backed up.').waitFor(); assert.ok(fs.readdirSync(path.join(dir, 'b')).length);
 });
+test('MRA: practise, see the number on a sale, and give a client business its key', opt, async () => {
+  srv.eis.start(); await go('mra'); await page.getByText('Practise first').waitFor(); await act('mraconnect'); await field('Terminal activation code').fill('PRACTICE'); await shot('m-connect'); await field('6-digit').fill(await code()); await submit(); await page.getByText('Working').waitFor(); await page.waitForTimeout(200); await shot('m-connected');
+  await go(''); await act('sale'); await page.waitForTimeout(100); await page.locator('#sheet [data-close]').click();
+  const id = '0f0f0f0f-0000-4000-8000-000000000001', date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Blantyre' }).format(new Date());
+  srv.store.commit({ id, type: 'doc.post', at: new Date().toISOString(), by: 'owner', payload: { kind: 'sale', date, lines: [{ name: 'Repair', qty: 1000, price: 11750, taxBp: 1750 }], payments: [{ acct: '1000', amount: 11750 }] } });
+  await page.getByText('Repair').first().waitFor(); await go(`doc/${id}`); await page.locator('#mra .mono').waitFor(); assert.match(await page.locator('#mra .mono').textContent(), /^SIM-/); await shot('m-sale');
+  await go('mra'); await act('mraclient'); await field('Business name').fill('Alpha Traders'); await field('6-digit').fill(await code()); await page.locator('#sheet button.primary').click(); await page.locator('#sheet .mono').first().waitFor(); assert.match(await page.locator('#sheet .mono').first().textContent(), /^eis_/); await shot('m-key'); await page.locator('#sheet [data-close]').click(); await page.getByText('Alpha Traders').waitFor(); await shot('m-clients');
+  assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= 390);
+});
 test('every page opens at phone width with no sideways scroll, in the sample shop', opt, async () => {
   await go('adviser'); await page.getByLabel('Your question').fill('Can I restock?'); await page.getByRole('button', { name: 'Ask' }).click(); await page.getByText('Yes, you can restock.').waitFor();
   await go('mobipos'); await act('pair'); await field('6-digit').fill(await code()); await page.locator('#sheet button.primary').click(); await page.locator('#sheet .code').waitFor(); await page.locator('#sheet [data-close]').click();

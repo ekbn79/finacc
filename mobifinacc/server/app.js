@@ -11,6 +11,7 @@ import { Store } from './store.js';
 import { makeGateway } from './gateway.js';
 import { Payments } from './payments.js';
 import { Pos } from './pos.js';
+import { Eis } from './eis.js';
 import { Ai } from './ai.js';
 import { Backups } from './backup.js';
 import * as sec from './secrets.js';
@@ -22,11 +23,13 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 const bad = (m) => new HttpError(400, 'invalid_payload', m);
 
 export function createApp(cfg, over = {}) {
-  const store = over.store ?? new Store(cfg), gateway = over.gateway ?? makeGateway(cfg), pay = new Payments(store, gateway, cfg), pos = new Pos(store, pay, cfg), ai = new Ai(cfg, over.aiClient), backups = new Backups(store, cfg, over.mailer);
+  const store = over.store ?? new Store(cfg), gateway = over.gateway ?? makeGateway(cfg), pay = new Payments(store, gateway, cfg), eis = new Eis(store, cfg, over.mra), pos = new Pos(store, pay, cfg, eis), ai = new Ai(cfg, over.aiClient), backups = new Backups(store, cfg, over.mailer);
   const today = () => localDate(new Date(), cfg.timeZone), secure = cfg.publicUrl.startsWith('https://');
-  const loginLimit = new Limiter(5, 15 * 60e3), userLimit = new Limiter(40, 15 * 60e3), aiLimit = new Limiter(30, 60e3 * 5), tickets = new Map(), streams = new Set();
-  // Whoever reaches a new server first must not become its owner, so setup needs a code from the server's own console.
-  const setupCode = store.get('SELECT 1 FROM users') ? null : sec.easyCode(10);
+  const loginLimit = new Limiter(5, 15 * 60e3), userLimit = new Limiter(40, 15 * 60e3), aiLimit = new Limiter(30, 60e3 * 5), keyLimit = new Limiter(30, 10 * 60e3), callLimit = new Limiter(600, 60e3), streams = new Set();
+  // Whoever reaches a new server first must not become its owner, so setup needs a code that only someone with access to
+  // the server can see. It is printed at the start, and kept in a file for hosts that do not show what a server prints.
+  const setupCode = store.get('SELECT 1 FROM users') ? null : sec.setupCode(store.key), codeFile = path.join(cfg.dataDir, 'setup-code.txt');
+  if (setupCode) fs.writeFileSync(codeFile, `${setupCode}\n`, { mode: 0o600 }); else fs.rmSync(codeFile, { force: true });
 
   /* ---------- sign in ---------- */
   const userSecret = (u) => sec.unseal(store.key, `totp:${u.id}`, u.totp).toString();
@@ -47,7 +50,7 @@ export function createApp(cfg, over = {}) {
     if (now - s.seen > 60e3) store.run('UPDATE sessions SET seen=? WHERE hash=?', now, s.hash);
     return s;
   }
-  const newTicket = (user) => { for (const [k, t] of tickets) if (t.until < Date.now()) tickets.delete(k); const k = sec.token(); tickets.set(k, { user, until: Date.now() + 5 * 60e3 }); return k; };
+  const newTicket = (user) => { const k = sec.token(); store.run('DELETE FROM tickets WHERE until<?', Date.now()); store.run('INSERT INTO tickets VALUES(?,?,?)', sec.hash(k), user, Date.now() + 5 * 60e3); return k; };
   async function enrolment(u) {
     const secret = userSecret(u), uri = `otpauth://totp/${encodeURIComponent(`MobiFinAcc:${u.username}`)}?secret=${secret}&issuer=MobiFinAcc`;
     return { secret, uri, qr: await QRCode.toString(uri, { type: 'svg', margin: 1 }) };
@@ -69,7 +72,7 @@ export function createApp(cfg, over = {}) {
   on('GET', '/health', pub, () => ({ ok: !store.broken, entries: store.blocks.length }));
   on('GET', `${V}/status`, pub, ({ req }) => {
     let u = null; try { u = session(req); } catch { /* signed out */ }
-    return { server: true, setup: !store.get('SELECT 1 FROM users'), user: u && { name: u.username, role: u.role }, ...(u ? { today: today(), gateway: { name: gateway.name, mode: gateway.mode, payouts: gateway.payouts, error: pay.error ?? null }, ai: ai.on, backup: backups.ready, banks: cfg.banks, providers: cfg.providers, broken: store.broken, alerts: pos.alerts() } : {}) };
+    return { server: true, setup: !store.get('SELECT 1 FROM users'), user: u && { name: u.username, role: u.role }, ...(u ? { today: today(), gateway: { name: gateway.name, mode: gateway.mode, payouts: gateway.payouts, error: pay.error ?? null }, ai: ai.on, backup: backups.ready, banks: cfg.banks, providers: cfg.providers, broken: store.broken, alerts: [...pos.alerts(), ...eis.alerts()], mra: eis.own()?.mode ?? null } : {}) };
   });
   on('POST', `${V}/setup`, pub, async ({ b, ip }) => {
     if (store.get('SELECT 1 FROM users')) throw new HttpError(409, 'already_set_up', 'This server already has an owner');
@@ -87,9 +90,9 @@ export function createApp(cfg, over = {}) {
     return { ticket: newTicket(u.id), enrol: u.enrolled ? null : await enrolment(u) };
   });
   on('POST', `${V}/verify`, pub, ({ b, res }) => {
-    const t = tickets.get(b.ticket), u = t && t.until > Date.now() && store.get('SELECT * FROM users WHERE id=? AND disabled=0', t.user);
+    const u = store.get('SELECT u.* FROM tickets t JOIN users u ON u.id=t.user WHERE t.hash=? AND t.until>? AND u.disabled=0', sec.hash(String(b.ticket ?? '')), Date.now());
     if (!u) throw new HttpError(401, 'signed_out', 'Start again with your password');
-    useCode(u, b.code); tickets.delete(b.ticket);
+    useCode(u, b.code); store.run('DELETE FROM tickets WHERE hash=?', sec.hash(b.ticket));
     let recovery = null;
     if (!u.enrolled) { recovery = Array.from({ length: 8 }, () => sec.easyCode(10)); store.run('UPDATE users SET recovery=? WHERE id=?', JSON.stringify(recovery.map(sec.hash)), u.id); }
     const s = sec.token();
@@ -179,9 +182,58 @@ export function createApp(cfg, over = {}) {
   });
   on('POST', `${V}/backup/now`, {}, async ({ u }) => { need(u, 'owner', 'accountant'); if (!backups.ready.computer && !backups.ready.email) throw bad('Backups are not set up on the server'); return backups.run(); });
 
+  /* MRA electronic invoicing, for the people who run this server */
+  const mine = (id) => (id ? eis.client(id) : eis.own() ?? (() => { throw bad('Connect MRA invoicing first'); })());
+  const M = `${V}/mra`, picture = async (r) => ({ ...r, svg: r.verify_url ? await QRCode.toString(r.verify_url, { type: 'svg', margin: 2 }) : null });
+  on('GET', M, {}, ({ u }) => {
+    need(u, 'owner', 'accountant'); const c = eis.own();
+    return {
+      modes: eis.modes(), own: !c ? null : { id: c.id, mode: c.mode, terminals: eis.terminals(c.id).map((t) => eis.view(t)), counts: eis.summary(c), failed: eis.list(c, 'failed'), manual: eis.list(c, 'manual').map((r) => ({ ...r, doc: r.of && r.kind === 'cancel' ? r.of : r.id })) },
+      tills: store.all('SELECT id,name FROM devices WHERE revoked=0 ORDER BY created'),
+      clients: u.role === 'owner' ? store.all('SELECT * FROM eis_clients WHERE own=0 AND disabled=0 ORDER BY name').map((x) => ({ id: x.id, name: x.name, mode: x.mode, terminals: eis.terminals(x.id).length, counts: eis.summary(x) })) : [],
+    };
+  });
+  on('GET', `${M}/doc`, {}, async ({ url }) => { const r = eis.forDocs([url.searchParams.get('id') ?? ''])[0]; return { receipt: r ? await picture(r) : null }; });
+  on('POST', `${M}/connect`, {}, async ({ u, b }) => {
+    need(u, 'owner'); useCode(u, b.code);
+    if (!store.state.org) throw bad('Set up the business first');
+    if (store.state.org.currency !== 'MWK') throw bad('MRA invoicing works in Malawi kwacha only');
+    let c = eis.own();
+    if (c && b.mode && c.mode !== b.mode) throw bad('Disconnect the present connection first');
+    const fresh = !c;
+    if (fresh) store.tx(() => { eis.addClient(store.state.org.name, b.mode, true); store.meta('eis_seq', store.blocks.length); });
+    c = eis.own();
+    try { return await eis.connect(c, { activation_code: b.activation_code, name: b.name, device: b.device || null }); } catch (e) { if (fresh && !eis.terminals(c.id).length) eis.disable(c.id); throw e; }
+  });
+  on('POST', `${M}/numbers`, {}, ({ u, b }) => { need(u, 'owner'); return eis.setNumbers(mine(), String(b.terminal), b); });
+  on('POST', `${M}/remove`, {}, ({ u, b }) => { need(u, 'owner'); useCode(u, b.code); return eis.remove(mine(), String(b.terminal)); });
+  on('POST', `${M}/disconnect`, {}, ({ u, b }) => { need(u, 'owner'); useCode(u, b.code); eis.disable(mine(b.id).id); return { ok: true }; });
+  on('POST', `${M}/retry`, {}, ({ u, b }) => { need(u, 'owner', 'accountant'); return eis.retry(mine(), b.id); });
+  on('POST', `${M}/done`, {}, ({ u, b }) => { need(u, 'owner', 'accountant'); return eis.done(mine(), b.id); });
+  on('POST', `${M}/clients`, {}, ({ u, b }) => { need(u, 'owner'); useCode(u, b.code); return eis.addClient(b.name, b.mode); });
+  on('POST', `${M}/key`, {}, ({ u, b }) => { need(u, 'owner'); useCode(u, b.code); return eis.newKey(String(b.id)); });
+
+  /* The same service for client businesses. Contract: docs/mra-invoicing-api-v1.md */
+  const E = '/api/eis/v1', biz = { eis: true };
+  on('GET', `${E}/status`, biz, ({ c }) => ({ business: c.name, mode: c.mode, terminals: eis.terminals(c.id).map((t) => eis.view(t)), invoices: eis.summary(c) }));
+  on('POST', `${E}/terminals`, biz, ({ c, b }) => eis.connect(c, { activation_code: b.activation_code, name: b.name }));
+  on('POST', `${E}/terminals/numbers`, biz, ({ c, b }) => eis.setNumbers(c, String(b.terminal_id), b));
+  on('POST', `${E}/terminals/remove`, biz, ({ c, b }) => eis.remove(c, String(b.terminal_id)));
+  on('POST', `${E}/invoices`, biz, ({ c, b }) => eis.submit(c, b));
+  on('POST', `${E}/invoices/retry`, biz, ({ c, b }) => eis.retry(c, b.id));
+  on('POST', `${E}/returns`, biz, ({ c, b }) => eis.reportReturn(c, b));
+  on('POST', `${E}/returns/done`, biz, ({ c, b }) => eis.done(c, b.id));
+  on('GET', `${E}/invoices`, biz, ({ c, url }) => {
+    const ids = url.searchParams.get('ids'), st = url.searchParams.get('status');
+    if (ids) { const l = ids.split(','); if (l.length > 50) throw bad('Ask for up to 50 ids'); return { results: eis.look(c.id, l) }; }
+    if (!['pending', 'issued', 'failed', 'manual'].includes(st)) throw bad('Send ids, or a status of pending, issued, failed or manual');
+    return { results: eis.list(c, st) };
+  });
+
   const P = '/api/pos/v1', till = { till: true };
   on('POST', `${P}/pair`, { ...till, open: true }, ({ b, ip }) => pos.pair(b, ip));
   on('GET', `${P}/catalog`, till, ({ url }) => pos.catalog(url.searchParams.get('since')));
+  on('GET', `${P}/fiscal`, till, ({ url }) => pos.fiscal(url.searchParams.get('ids')));
   on('POST', `${P}/events`, till, ({ d, b }) => pos.events(d, b.events));
   const coll = (c) => ({ id: c.id, status: c.status, reference: c.txn ?? null, provider: c.provider, message: c.message, qr_text: c.status === 'pending' ? c.qr : null, pay_url: c.status === 'pending' ? c.url : null });
   on('POST', `${P}/collections`, till, async ({ d, b }) => {
@@ -234,7 +286,13 @@ export function createApp(cfg, over = {}) {
       if (!r) { if (req.method === 'GET' && !p.startsWith('/api/')) return serve(req, res, p); throw new HttpError(404, 'not_found', 'Not found'); }
       const ip = (cfg.trustProxy && String(req.headers['x-forwarded-for'] ?? '').split(',').at(-1).trim()) || req.socket.remoteAddress;
       const c = { req, res, url, ip, id: cm?.[1] };
-      if (r.till) { if (!r.open) c.d = pos.device(req); } else {
+      store.sync();
+      if (r.eis) {
+        if (keyLimit.blocked(ip)) throw new HttpError(429, 'rate_limited', 'Too many wrong keys. Wait ten minutes');
+        c.c = eis.byKey(req);
+        if (!c.c) { keyLimit.hit(ip); throw new HttpError(401, 'unauthorized', 'The API key is wrong or switched off'); }
+        if (callLimit.over(c.c.id)) throw new HttpError(429, 'rate_limited', 'More than 600 calls in a minute. Slow down');
+      } else if (r.till) { if (!r.open) c.d = pos.device(req); } else {
         // Other sites cannot set this header without a CORS preflight, which is never granted here.
         if (req.method !== 'GET' && req.headers['x-mobifinacc'] !== '1') throw new HttpError(403, 'not_allowed', 'This request did not come from the app');
         if (!r.open) c.u = session(req);
@@ -253,5 +311,6 @@ export function createApp(cfg, over = {}) {
     } finally { if (p.startsWith('/api/')) log('info', 'request', { method: req.method, path: p, status: res.statusCode, ms: Date.now() - t0 }); }
   });
   server.requestTimeout = 60e3;
-  return { server, store, pay, pos, backups, setupCode, close: () => new Promise((ok) => { clearInterval(beat); clearInterval(pay.timer); clearInterval(backups.timer); for (const s of streams) s.res.end(); server.close(() => { store.close(); ok(); }); server.closeAllConnections(); }) };
+  const watch = setInterval(() => { try { store.sync(); } catch (e) { log('error', 'sync', { error: e.stack }); } }, 3000).unref();
+  return { server, store, pay, pos, eis, backups, setupCode, close: () => new Promise((ok) => { clearInterval(beat); clearInterval(watch); eis.stop(); store.resign(); clearInterval(pay.timer); clearInterval(backups.timer); for (const s of streams) s.res.end(); server.close(() => { store.close(); ok(); }); server.closeAllConnections(); }) };
 }

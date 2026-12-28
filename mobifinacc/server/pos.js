@@ -10,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const intsOnly = (v) => (typeof v === 'number' ? Number.isSafeInteger(v) : v && typeof v === 'object' ? Object.values(v).every(intsOnly) : true);
 
 export class Pos {
-  constructor(store, payments, cfg) { this.s = store; this.pay = payments; this.cfg = cfg; this.pairLimit = new Limiter(10, 10 * 60e3); }
+  constructor(store, payments, cfg, eis) { this.eis = eis; this.s = store; this.pay = payments; this.cfg = cfg; this.pairLimit = new Limiter(10, 10 * 60e3); }
 
   /* ---------- pairing ---------- */
   newPairCode() {
@@ -36,7 +36,7 @@ export class Pos {
   }
   business() {
     const o = this.s.state.org;
-    return { id: this.s.blocks[0].id, name: o.name, currency: o.currency, tax_id: o.taxId, mobile_money_providers: this.cfg.providers, banks: this.cfg.banks, collections: this.pay.g.mode };
+    return { id: this.s.blocks[0].id, name: o.name, currency: o.currency, tax_id: o.taxId, mobile_money_providers: this.cfg.providers, banks: this.cfg.banks, collections: this.pay.g.mode, fiscal: this.eis.fiscal(), address: this.eis.address() };
   }
 
   /* ---------- catalogue ---------- */
@@ -112,6 +112,13 @@ export class Pos {
       out.push(y);
     }
     return out;
+  }
+
+  /** MRA numbers for sales and refunds that tills have sent. A till that was paired again still gets its older ones. */
+  fiscal(ids) {
+    const l = String(ids ?? '').split(',').filter(Boolean);
+    if (!l.length || l.length > 50 || !l.every((i) => UUID.test(i))) throw new HttpError(400, 'invalid_payload', 'Ask for 1 to 50 event ids');
+    return { results: this.eis.forDocs(l.filter((i) => this.s.get("SELECT 1 FROM pos_events WHERE id=? AND status='accepted' AND type IN ('sale.completed','sale.refunded')", i))) };
   }
 
   /* ---------- review ---------- */

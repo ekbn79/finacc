@@ -1,5 +1,5 @@
 // Keeps the app itself available offline. The books are handled by data.js, never by this cache.
-const V = 'mobifinacc-1', FILES = ['./', 'app.css', 'app.js', 'ui.js', 'data.js', 'chart.js', 'screens.js', 'actions.js', 'ctx.js', 'claude-host.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'fonts/hanken.woff2', ...['num', 'chain', 'ledger', 'reports', 'csv', 'forecast', 'triggers', 'scan', 'backup', 'sample'].map((f) => `core/${f}.js`)];
+const V = 'mobifinacc-2', FILES = ['./', 'app.css', 'app.js', 'ui.js', 'data.js', 'chart.js', 'screens.js', 'actions.js', 'ctx.js', 'claude-host.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'fonts/hanken.woff2', ...['num', 'chain', 'ledger', 'reports', 'csv', 'forecast', 'triggers', 'scan', 'backup', 'sample'].map((f) => `core/${f}.js`)];
 self.addEventListener('install', (e) => e.waitUntil(caches.open(V).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())));
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith('mobifinacc-') && x !== V).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', (e) => {

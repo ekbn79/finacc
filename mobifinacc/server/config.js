@@ -14,6 +14,7 @@ export function loadConfig(env = process.env) {
     providers: list(env.MOBILE_MONEY_PROVIDERS, ['Airtel Money', 'TNM Mpamba']),
     banks: list(env.BANKS, ['CDH Investment Bank', 'Centenary Bank', 'Ecobank', 'FDH Bank', 'First Capital Bank', 'National Bank of Malawi', 'NBS Bank', 'Standard Bank']),
     peya: env.MOBIPEYA_API_URL ? { url: env.MOBIPEYA_API_URL.replace(/\/+$/, ''), appUrl: (env.MOBIPEYA_APP_URL || 'https://ekbn79.github.io/peya').replace(/\/+$/, ''), merchantId: env.MOBIPEYA_MERCHANT_ID, merchantPin: env.MOBIPEYA_MERCHANT_PIN, phone: env.MOBIPEYA_PAYOUT_PHONE, pin: env.MOBIPEYA_PAYOUT_PIN, live: env.MOBIPEYA_LIVE === '1' } : null,
+    mra: { product: env.MRA_PRODUCT_ID || null, sandboxProduct: env.MRA_SANDBOX_PRODUCT_ID || null, version: env.MRA_PRODUCT_VERSION || '1.0.0', liveUrl: (env.MRA_LIVE_URL || 'https://eis-api.mra.mw').replace(/\/+$/, ''), sandboxUrl: (env.MRA_SANDBOX_URL || 'https://dev-eis-api.mra.mw').replace(/\/+$/, '') },
     ai: { on: !!(env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN), model: env.AI_MODEL || 'claude-opus-5-6' },
     backup: { dir: env.BACKUP_DIR ? path.resolve(env.BACKUP_DIR) : null, passphrase: env.BACKUP_PASSPHRASE || null, emailTo: env.BACKUP_EMAIL || null, smtp: env.SMTP_URL || null, from: env.MAIL_FROM || null, keep: 30 },
   };

@@ -206,9 +206,10 @@ export async function share(text, url) {
   try { if (navigator.share) return void (await navigator.share({ text, url })); } catch (e) { if (e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText([text, url].filter(Boolean).join('\n')); toast('Copied.'); } catch { sheet('Copy this', html`<textarea readonly>${[text, url].filter(Boolean).join('\n')}</textarea>`); }
 }
-export function shareInvoice(id) {
-  const d = S().docs[id];
-  return share([`${S().org.name}${S().org.taxId ? `, tax number ${S().org.taxId}` : ''}`, `${d.kind === 'refund' ? 'Credit note' : 'Invoice'} ${d.no}, ${d.date}`, ...d.lines.map((l) => `${Q(l.qty)} x ${l.name}: ${M(l.total)}`), d.tax ? `${S().org.taxName} included: ${M(d.tax)}` : null, `Total: ${MC(d.total, 2)}`, openAmount(d) > 0 ? `To pay: ${MC(openAmount(d), 2)} by ${d.due}` : 'Paid. Thank you.'].filter(Boolean).join('\n'));
+export async function shareInvoice(id) {
+  const d = S().docs[id], r = app.books.mode === 'server' && app.books.status.mra === 'live' ? (await app.api.get(`mra/doc?id=${encodeURIComponent(id)}`).catch(() => ({}))).receipt : null;
+  const fiscal = r?.status === 'issued' && r.mode === 'live' ? [`MRA fiscal receipt ${r.invoice_number}`, r.verify_url] : app.books.mode === 'server' && app.books.status.mra === 'live' && d.kind === 'sale' ? ['Not a fiscal receipt yet. The MRA number is not here.'] : [];
+  return share([`${S().org.name}${S().org.taxId ? `, tax number ${S().org.taxId}` : ''}`, `${d.kind === 'refund' ? 'Credit note' : 'Invoice'} ${d.no}, ${d.date}`, ...d.lines.map((l) => `${Q(l.qty)} x ${l.name}: ${M(l.total)}`), d.tax ? `${S().org.taxName} included: ${M(d.tax)}` : null, `Total: ${MC(d.total, 2)}`, openAmount(d) > 0 ? `To pay: ${MC(openAmount(d), 2)} by ${d.due}` : 'Paid. Thank you.', ...fiscal].filter(Boolean).join('\n'));
 }
 /** Bank transfers go out as a file the business uploads to its own bank. */
 export function bankFile() {

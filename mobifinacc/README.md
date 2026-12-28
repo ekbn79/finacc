@@ -31,6 +31,8 @@ Without these the rest still works: forms can be typed in beside the photo, and 
 
 ## Putting it on www.dividendgroup.mw
 
+The site is on cPanel at Asura Hosting: follow [the cPanel steps](../docs/cpanel.md). The rest of this section is for a server of your own with Docker.
+
 It needs a server that can run Node.js or Docker. Hosting for plain web pages, such as GitHub Pages, can only show the on-this-phone version, with no sign-in, sync, payments or form reading.
 
 ```sh
@@ -51,6 +53,25 @@ Back up the `data.key` file in the data folder, or set `DATA_KEY` yourself. The 
 
 To rebuild from a backup into an empty data folder: `BACKUP_PASSPHRASE=... npm run restore -- backup.mfb`.
 
+## MRA electronic invoicing
+
+Open More, then "MRA electronic invoicing". Each sale is reported to the Malawi Revenue Authority's EIS and gets its number, link and QR code, in the app and on MobiPOS receipts.
+
+| Connection | What it needs | What it does |
+| --- | --- | --- |
+| Practice | Nothing | Made-up `SIM-` numbers. Nothing leaves the server. |
+| MRA sandbox | `MRA_SANDBOX_PRODUCT_ID` and an activation code from the sandbox portal | MRA's own test system |
+| Live | `MRA_PRODUCT_ID`, which MRA issues when it certifies the software, and an activation code from the [EIS portal](https://eis-portal.mra.mw/) | Real fiscal receipts |
+
+Other VAT-registered businesses can report through the same server with their own key and MRA account: [API for client businesses](../docs/mra-invoicing-api-v1.md).
+
+- Every product needs the same code (or barcode) here as in the MRA portal, where MRA approves it.
+- A number is saved before it is first sent and never changes. After a lost answer, the server asks MRA what it has before sending again, so nothing is reported twice.
+- Returns and cancelled sales are listed for you to report in the MRA portal, because MRA's API has no call for them.
+- MRA keys are encrypted on the server and are not in backup files. After restoring a backup on a new server, get new activation codes.
+
+It is written from [MRA's published guide](https://eis-api.mra.mw/docs/overview.htm) and tested against a stand-in, never against MRA itself. The guide leaves open whether unit prices should include VAT (sent without it here), the exact payment method names, and which activation fields carry the taxpayer ID and terminal position (you can type them in). Settle these in the sandbox first.
+
 ## How the books are kept safe
 
 - **Tamper evidence.** Every entry carries a SHA-256 fingerprint of the one before it, as in a blockchain. Changing an old entry breaks every fingerprint after it, and the app shows where. The latest fingerprint goes out with each backup email, so a rewritten history can be proved. It is one business's private chain: no public network, coins or mining.
@@ -62,7 +83,7 @@ To rebuild from a backup into an empty data folder: `BACKUP_PASSPHRASE=... npm r
 
 - MobiPeya is itself a prototype that moves no real money. It shows a payment code or link; it cannot push a prompt to a customer's phone, and it has no bank transfers. Bank payments go out as a transfer (EFT) file for you to upload at your bank, whose column order may need adjusting.
 - Forecasts are arithmetic on your own history, not AI. They need two weeks of entries to be more than rough. AI reads forms and answers questions; it never records anything itself.
-- Fiscal invoices for the Malawi Revenue Authority's electronic invoicing system are not built.
+- MRA invoicing has not been tried with MRA itself, and the software is not certified yet. Receipts cannot be signed offline: a sale made offline is reported when the till syncs.
 
 ## Code
 

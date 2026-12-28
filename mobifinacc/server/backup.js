@@ -26,8 +26,11 @@ export class Backups {
     if (errors.length) log('error', 'backup', { errors });
     return { done, errors, seq: head.seq };
   }
-  start() {
-    const tick = () => { const at = this.s.meta('backup_at'); if ((!at || Date.now() - Date.parse(at) > 24 * 3600e3) && Number(this.s.meta('backup_seq') ?? 0) < this.s.blocks.length) this.run().catch((e) => log('error', 'backup', { error: e.stack })); };
-    this.timer = setInterval(tick, 3600e3).unref(); setTimeout(tick, 60e3).unref();
+  /** Makes the daily backup when one is due and there is something new to keep. */
+  async tick() {
+    if (!this.s.lead()) return;
+    const at = this.s.meta('backup_at');
+    if ((!at || Date.now() - Date.parse(at) > 24 * 3600e3) && Number(this.s.meta('backup_seq') ?? 0) < this.s.blocks.length) await this.run().catch((e) => log('error', 'backup', { error: e.stack }));
   }
+  start() { this.timer = setInterval(() => this.tick(), 3600e3).unref(); setTimeout(() => this.tick(), 60e3).unref(); }
 }

@@ -85,6 +85,25 @@ matched it yet, so MobiFinAcc reconciles it.
 | Refund | Sales, VAT output | The payment account; reverse cost of sales if `restock` |
 | Shift difference, short | Cash over/short | Cash |
 
+## GET /fiscal?ids=<up to 50 event ids, comma separated>
+MRA receipt numbers. The business object (from `/pair` and `/catalog`) carries `"fiscal": "live"|"simulated"|null` and
+`"address"` (a list of lines). `simulated` covers both the practice mode and MRA's sandbox.
+```json
+{"results":[{"id":"uuid","status":"issued","invoice_number":"H1-B-JY7b-B","verify_url":"https://…","issued_at":"…","message":null,"mode":"live"}]}
+```
+| `status` | Meaning | Ask again? |
+|---|---|---|
+| `pending` | Not reported yet | Yes, after each sync and every few seconds |
+| `issued` | Numbered by MRA. `verify_url` may be null: print the number without a QR code | No |
+| `failed` | MRA refused it. An owner can correct it and send it again in MobiFinAcc | No |
+| `manual` | A return. MRA's API cannot take it, so the owner reports it in the MRA portal | No |
+| `not_required` | Recorded while MRA invoicing was not connected | No |
+
+- `mode` is the connection that numbered this receipt: `simulated`, `sandbox` or `live`. Print "fiscal receipt" only for `live`.
+- Any sale or refund the business's tills have sent is answered. Unknown ids are left out.
+- A sale made offline is reported when it reaches the server. Until then its receipt says that the number is pending. MRA's
+  signing keys never go to a till.
+
 ## Clarifications (from the MobiFinAcc server)
 - A sale that already happened is never refused for low stock or a credit limit. It is accepted and raises an alert in MobiFinAcc.
 - `rejected` codes: `invalid_payload`, `totals_mismatch`, `unknown_product`, `unknown_customer`, `customer_required`, `unknown_sale`, `refund_exceeds_sale`, `period_closed`, `unknown_type`, `reconciled`.

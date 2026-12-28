@@ -63,7 +63,7 @@ export class Payments {
   }
   /** One pass over everything unpaid. Late money is still noticed for two days after a till gave up on it. */
   async poll() {
-    if (this.busy) return; this.busy = true;
+    if (this.busy || !this.s.lead()) return; this.busy = true;
     try {
       const now = Date.now();
       for (const p of Object.values(this.s.state.payments)) {

@@ -38,4 +38,6 @@ export function checkTotp(secret, code, last = 0, now = Date.now()) {
   return null;
 }
 export const newSecret = () => base32(randomBytes(20));
+/** The same for one server until its owner is set up, even when the host restarts it in between. */
+export const setupCode = (key) => [...createHmac('sha256', key).update('first owner').digest()].slice(0, 10).map((b) => 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 31]).join('');
 export const easyCode = (n) => { const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; let o = ''; while (o.length < n) { const b = randomBytes(1)[0]; if (b < 248) o += a[b % 31]; } return o; };
