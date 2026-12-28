@@ -284,6 +284,7 @@ function fiscalText(ev) {
   if (!mode) return ['Shop receipt. Not an MRA fiscal receipt.'];
   if (f?.status === 'issued') return mode === 'live' ? ['MRA fiscal receipt ' + f.invoice_number, httpsUrl(f.verify_url)].filter(Boolean) : ['Simulated MRA number ' + f.invoice_number, 'Not a fiscal receipt.'];
   if (f?.status === 'failed') return ['Not a fiscal receipt. The MRA did not accept it: ' + (f.message || 'no reason given')];
+  if (f?.status === 'manual' || f?.status === 'not_required') return ['Not a fiscal receipt.', f.message].filter(Boolean);
   return ['Not a fiscal receipt yet. The MRA number is pending.'];
 }
 function fiscalBlock(ev) {

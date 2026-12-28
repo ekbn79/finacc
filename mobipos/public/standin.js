@@ -66,6 +66,7 @@ export class StandIn {
     for (const id of ids.slice(0, 50)) {
       const f = this.s.fiscal?.[id];
       if (!f || f.device_id !== d.id) continue;
+      if (f.manual) { out.push({ id, status: 'manual', invoice_number: null, verify_url: null, issued_at: null, message: 'The owner reports this refund to the MRA.' }); continue; }
       const issued = Date.now() - f.at >= 3000;
       out.push({ id, status: issued ? 'issued' : 'pending', invoice_number: issued ? f.number : null, verify_url: issued ? 'https://example.com/simulated-receipt/' + f.number : null,
         issued_at: issued ? new Date(f.at + 3000).toISOString() : null, message: null });
@@ -91,7 +92,7 @@ export class StandIn {
     const v = ++this.s.version;
     if (ev.type.startsWith('sale.')) {
       this.s.fiscal ??= {};
-      this.s.fiscal[ev.id] = { device_id: ev.device_id, at: Date.now(), number: `SIM-B-${String(Object.keys(this.s.fiscal).length + 1).padStart(4, '0')}` };
+      this.s.fiscal[ev.id] = { device_id: ev.device_id, at: Date.now(), manual: ev.type === 'sale.refunded', number: `SIM-B-${String(Object.keys(this.s.fiscal).length + 1).padStart(4, '0')}` };
       const sale = ev.type === 'sale.completed', [a, b] = sale ? [dr, cr] : [cr, dr];
       for (const x of p.payments) {
         a(ACCOUNTS[x.method], x.amount);

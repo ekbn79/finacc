@@ -207,6 +207,9 @@ test('receipts get their MRA number after the sale reaches the books', async t =
   await pos.syncNow();
   assert.equal(now().fiscal.status, 'issued');
   assert.equal(now().fiscal.mode, 'simulated');
+  const refund = await pos.refund({ sale_id: sale.id, asked: { p3: 1000 }, method: 'cash', reason: 'Damaged', restock: true, cashier: 'Grace' });
+  await pos.syncNow();
+  assert.equal(pos.events.find(e => e.id === refund.id).fiscal.status, 'manual');
   assert.equal(pos.unfiscal.length, 0);
 });
 

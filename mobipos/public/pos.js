@@ -3,6 +3,8 @@ import { ZERO_HASH, buildLine, buildRefundLines, hashEvent, stockDeltas, sumLine
 import { ApiError } from './api.js';
 
 const BATCH = 50;
+/** manual: the owner reports it to the MRA by hand. not_required: made before the MRA was connected. */
+const FISCAL_FINAL = ['issued', 'failed', 'manual', 'not_required'];
 const chains = new Map();
 /** Runs fn alone, across tabs where the browser has Web Locks, otherwise within this page. */
 function exclusive(name, fn) {
@@ -43,7 +45,7 @@ export class Pos extends EventTarget {
   get sales() { return this.events.filter(e => e.type === 'sale.completed'); }
   /** Sales and refunds that the tax authority has not numbered yet. */
   get unfiscal() {
-    return this.device?.business.fiscal ? this.events.filter(e => e.type.startsWith('sale.') && e.status !== 'rejected' && !['issued', 'failed'].includes(e.fiscal?.status)) : [];
+    return this.device?.business.fiscal ? this.events.filter(e => e.type.startsWith('sale.') && e.status !== 'rejected' && !FISCAL_FINAL.includes(e.fiscal?.status)) : [];
   }
   refundsOf(saleId) { return this.events.filter(e => e.type === 'sale.refunded' && e.payload.sale_event_id === saleId).map(e => e.payload); }
   /** What the books last reported, less what this till has sold and not sent yet. */
@@ -265,7 +267,7 @@ export class Pos extends EventTarget {
       const part = new Map(want.slice(i, i + 50).map(e => [e.id, e])), r = await api.fiscal([...part.keys()]), writes = [];
       for (const { id, status, invoice_number = null, verify_url = null, issued_at = null, message = null } of r.results || []) {
         const e = part.get(id);
-        if (!e || !['issued', 'pending', 'failed'].includes(status)) continue;
+        if (!e || !(status === 'pending' || FISCAL_FINAL.includes(status))) continue;
         e.fiscal = { status, invoice_number, verify_url, issued_at, message, mode: this.device.business.fiscal };
         writes.push(['events', e]);
       }
