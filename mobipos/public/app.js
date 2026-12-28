@@ -66,7 +66,13 @@ function closeSheet() { const d = $('sheet'); if (d.open) d.close(); }
 $('sheet').addEventListener('close', () => { const f = onClose; sheetActions = {}; onClose = null; $('sheet').innerHTML = ''; f?.(); });
 const heading = (t, sub = '') => `<div class="row between"><div class="grow"><h2>${esc(t)}</h2>${sub}</div><button type="button" class="link" data-do="close">Close</button></div>`;
 
+/** The MRA number can arrive while the receipt is on the screen. */
+function refreshSlip() {
+  const box = $('slip'), ev = box && pos.events.find(e => e.id === box.dataset.id);
+  if (ev && (ev.fiscal?.status || '') !== box.dataset.f) { box.dataset.f = ev.fiscal?.status || ''; box.innerHTML = slip(ev); }
+}
 function draw() {
+  refreshSlip();
   if (!pos.device) return drawSetup();
   if (!pos.staff.length) return drawFirstManager();
   if (!user) return drawLock();
@@ -256,7 +262,7 @@ async function finishSale() {
   try {
     const change = draft.payments.reduce((s, p) => s + (p.change || 0), 0);
     const ev = await pos.sell({ cashier: user.name, customer_id: draft.customer_id, cart: draft.cart, payments: draft.payments.length ? draft.payments : [{ method: 'cash', amount: 0 }] });
-    payWith = 'cash';
+    payWith = 'cash'; polls = 0;
     await clearDraft(); drawSell();
     slipSheet(ev, change);
     schedule(300);
@@ -269,24 +275,40 @@ function slipText(ev) {
   return [b.name, b.tax_id ? 'TPIN ' + b.tax_id : null, `${p.sale_no || 'Refund ' + p.refund_no}, ${time(ev.occurred_at)}`, `Served by ${p.cashier}`, '',
     ...p.lines.map(l => `${l.name}  ${fmtQty(l.qty)} x ${money(l.unit_price)}${l.discount ? ` less ${money(l.discount)}` : ''} = ${money(l.total)}`), '',
     `${ev.type === 'sale.refunded' ? 'Refunded' : 'Total'} ${money(p.total)}`, `VAT included ${money(p.tax)}`,
-    ...p.payments.map(x => `${METHODS[x.method]}${x.provider ? ' ' + x.provider : ''} ${money(x.amount)}${x.reference ? ' ref ' + x.reference : ''}`), '', 'Shop receipt. Not an MRA fiscal receipt.'].filter(x => x !== null).join('\n');
+    ...p.payments.map(x => `${METHODS[x.method]}${x.provider ? ' ' + x.provider : ''} ${money(x.amount)}${x.reference ? ' ref ' + x.reference : ''}`), '', ...fiscalText(ev)].filter(x => x !== null).join('\n');
+}
+const httpsUrl = u => { try { return new URL(u).protocol === 'https:' ? u : null; } catch { return null; } };
+/** The words under a receipt. It is called fiscal only when the MRA itself has numbered it. */
+function fiscalText(ev) {
+  const f = ev.fiscal, mode = f?.mode || pos.device.business.fiscal;
+  if (!mode) return ['Shop receipt. Not an MRA fiscal receipt.'];
+  if (f?.status === 'issued') return mode === 'live' ? ['MRA fiscal receipt ' + f.invoice_number, httpsUrl(f.verify_url)].filter(Boolean) : ['Simulated MRA number ' + f.invoice_number, 'Not a fiscal receipt.'];
+  if (f?.status === 'failed') return ['Not a fiscal receipt. The MRA did not accept it: ' + (f.message || 'no reason given')];
+  return ['Not a fiscal receipt yet. The MRA number is pending.'];
+}
+function fiscalBlock(ev) {
+  const f = ev.fiscal, url = f?.status === 'issued' && httpsUrl(f.verify_url);
+  let code = '';
+  if (url) { const q = qrcode(0, 'M'); q.addData(url); q.make(); code = `<div class="qr small">${q.createSvgTag({ cellSize: 4, margin: 8, scalable: true })}</div>`; }
+  return `${code}<small>${fiscalText(ev).filter(t => t !== url).map(esc).join('<br>')}</small>`;
 }
 function slip(ev) {
   const p = ev.payload, b = pos.device.business;
-  return `<div class="slip"><div><h3>${esc(b.name)}</h3><small>${b.tax_id ? 'TPIN ' + esc(b.tax_id) + ', ' : ''}${esc(p.sale_no || p.refund_no)}, ${esc(time(ev.occurred_at))}, served by ${esc(p.cashier)}</small></div><hr>
+  return `<div class="slip"><div><h3>${esc(b.name)}</h3>${(b.address || []).map(a => `<small>${esc(a)}</small><br>`).join('')}<small>${b.tax_id ? 'TPIN ' + esc(b.tax_id) + ', ' : ''}${esc(p.sale_no || p.refund_no)}, ${esc(time(ev.occurred_at))}, served by ${esc(p.cashier)}</small></div><hr>
     ${p.lines.map(l => `<div class="l"><span>${esc(l.name)}<br><small>${fmtQty(l.qty)} × ${money(l.unit_price)}${l.discount ? `, ${money(l.discount)} off` : ''}</small></span><span class="num">${money(l.total)}</span></div>`).join('')}<hr>
     <div class="l"><b>${ev.type === 'sale.refunded' ? 'Refunded' : 'Total'}</b><b class="num">${money(p.total)}</b></div><div class="l"><small>VAT included</small><small class="num">${money(p.tax)}</small></div>
     ${p.payments.map(x => `<div class="l"><small>${METHODS[x.method]}${x.provider ? ', ' + esc(x.provider) : ''}${x.reference ? ', ref ' + esc(x.reference) : ''}${x.status === 'unverified' ? ', not verified yet' : ''}</small><small class="num">${money(x.amount)}</small></div>`).join('')}
-    <hr><small>Shop receipt. Not an MRA fiscal receipt.</small></div>`;
+    <hr>${fiscalBlock(ev)}</div>`;
 }
 function slipSheet(ev, change = null) {
+  const now = () => pos.events.find(e => e.id === ev.id) || ev;
   const sale = ev.type === 'sale.completed', refunded = sale ? pos.refundsOf(ev.id).reduce((s, r) => s + r.total, 0) : 0;
   sheet(`<div class="in">${heading(change === null ? (sale ? 'Sale' : 'Refund') : 'Sale complete')}
     ${change ? `<div class="due"><span>Give change</span><span class="fig num">${money(change)}</span></div>` : ''}${refunded ? `<p class="warn">${money(refunded)} of this sale has been refunded.</p>` : ''}${ev.status === 'rejected' ? `<p class="bad">The books refused this: ${esc(ev.code)}</p>` : ''}
-    ${slip(ev)}<div class="row">${!framed && navigator.share ? '<button class="btn grow" data-do="share">Share</button>' : ''}<button class="btn grow" data-do="copy">Copy receipt</button>${framed ? '' : '<button class="btn grow" data-do="print">Print</button>'}</div>
+    <div id="slip" data-id="${ev.id}" data-f="${ev.fiscal?.status || ''}">${slip(ev)}</div><div class="row">${!framed && navigator.share ? '<button class="btn grow" data-do="share">Share</button>' : ''}<button class="btn grow" data-do="copy">Copy receipt</button>${framed ? '' : '<button class="btn grow" data-do="print">Print</button>'}</div>
     ${sale && change === null && refunded < ev.payload.total ? '<button class="line" data-do="refund">Refund items</button>' : ''}<button class="go" data-do="close">${change === null ? 'Done' : 'Next customer'}</button></div>`, {
-    share: () => navigator.share({ text: slipText(ev) }).catch(() => {}), print: () => print(),
-    copy: () => navigator.clipboard.writeText(slipText(ev)).then(() => toast('Receipt copied'), () => toast('Copying is not allowed here')),
+    share: () => navigator.share({ text: slipText(now()) }).catch(() => {}), print: () => print(),
+    copy: () => navigator.clipboard.writeText(slipText(now())).then(() => toast('Receipt copied'), () => toast('Copying is not allowed here')),
     refund: () => pos.shift ? asManager('refund a sale', m => refundSheet(ev, m)) : toast('Open the drawer first') });
 }
 function refundSheet(ev, manager) {
@@ -340,6 +362,7 @@ function drawSync() {
     ${store.persistent ? '' : '<p class="bad">This browser is not saving data. Sales will be lost when the page closes.</p>'}
     ${demo ? `<label class="check"><input type="checkbox" id="net" ${LocalApi.online ? 'checked' : ''}>Mobile network is on<small>Switch it off, sell something, then switch it on.</small></label>` : ''}
     <div class="row"><button class="go grow" data-do="sync" ${s.state === 'busy' ? 'disabled' : ''}>${s.state === 'busy' ? 'Syncing…' : 'Sync now'}</button>${demo ? '<button class="line" data-do="resetDemo">Start the sample again</button>' : '<button class="line" data-do="repair">Pair again</button>'}</div>
+    ${pos.unfiscal.length ? `<p>${pos.unfiscal.length} ${pos.unfiscal.length === 1 ? 'receipt is' : 'receipts are'} waiting for an MRA number.</p>` : ''}
     ${pos.rejected.length ? `<div><h3 class="bad">Refused by the books</h3><div class="list">${pos.rejected.map(e => `<div><span><b>${esc(e.payload.sale_no || e.payload.refund_no || e.type)}</b><small>${esc(e.code)}</small></span></div>`).join('')}</div></div>` : ''}
     ${st ? `<div><h3>What the accounting app received</h3><p class="soft">A stand-in for EKBN MobiFinAcc App, with invented data.</p>${st.journal.slice(-12).reverse().map(j => `<div class="j"><b>${esc(j.ref)}</b>${j.lines.map(([a, d, c]) => `<div class="${c ? 'c' : ''}"><span>${c ? 'Credit' : 'Debit'} ${esc(a)}</span><span class="num">${money(d || c)}</span></div>`).join('')}</div>`).join('') || '<p>Nothing yet.</p>'}</div>` : ''}</div>`;
   $('net')?.addEventListener('change', e => { LocalApi.online = e.target.checked; fails = 0; runSync(); });
@@ -432,14 +455,16 @@ document.addEventListener('submit', async e => {
 });
 
 // ---- background sync ----
-let timer, fails = 0;
+let timer, fails = 0, polls = 0;
 function schedule(ms) { clearTimeout(timer); timer = setTimeout(runSync, ms); }
 async function runSync() {
   clearTimeout(timer);
   const ok = await pos.syncNow();
   fails = ok ? 0 : fails + 1;
   const stop = ['chain_broken', 'device_revoked', 'unauthorized'].includes(pos.sync.code);
-  schedule(ok ? 60000 : stop ? 600000 : Math.min(300000, 4000 * 2 ** Math.min(fails, 7)) * (0.7 + Math.random() * 0.6));
+  // Ask again soon while numbers are pending, for a minute at most.
+  if (!pos.unfiscal.length) polls = 0;
+  schedule(ok ? (pos.unfiscal.length && polls++ < 20 ? 3000 : 60000) : stop ? 600000 : Math.min(300000, 4000 * 2 ** Math.min(fails, 7)) * (0.7 + Math.random() * 0.6));
 }
 addEventListener('online', () => { fails = 0; schedule(500); });
 document.addEventListener('visibilitychange', async () => { if (!document.hidden && pos) { await pos.refreshLog(); draw(); schedule(500); } });

@@ -1,6 +1,6 @@
 // Keeps the app itself on the phone so it opens with no network. API calls are never cached here.
 // Change VERSION with every release.
-const VERSION = 'mobipos-0.1.1';
+const VERSION = 'mobipos-0.2.0';
 const FILES = ['./', 'app.css', 'app.js', 'core.js', 'store.js', 'api.js', 'pos.js', 'standin.js', 'sample.js', 'vendor/qrcode.js', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png',
   'fonts/space-grotesk-latin-wght-normal.woff2', 'fonts/inter-latin-wght-normal.woff2'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));

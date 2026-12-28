@@ -190,3 +190,31 @@ test('mobile money collection is idempotent and carries its proof into the sale'
   assert.equal(typed.payload.payments[0].status, 'unverified');
   assert.equal(await pos.syncNow(), true);
 });
+
+test('receipts get their MRA number after the sale reaches the books', async t => {
+  const { pos, net, cash, books } = await till(t);
+  await pos.syncNow();
+  net.up = false;
+  const sale = await cash([{ product_id: 'p3', qty: 1000 }]);
+  await pos.syncNow();
+  assert.equal(sale.fiscal, undefined);
+  assert.equal(pos.unfiscal.length, 1);
+  net.up = true;
+  await pos.syncNow();
+  const now = () => pos.events.find(e => e.id === sale.id);
+  assert.equal(now().fiscal.status, 'pending');
+  books.fiscal[sale.id].at -= 5000;
+  await pos.syncNow();
+  assert.equal(now().fiscal.status, 'issued');
+  assert.equal(now().fiscal.mode, 'simulated');
+  assert.equal(pos.unfiscal.length, 0);
+});
+
+test('a server without MRA support is never asked for numbers', async t => {
+  const { pos, cash, books } = await till(t);
+  books.business.fiscal = null;
+  await pos.syncNow();
+  await cash([{ product_id: 'p3', qty: 1000 }]);
+  assert.equal(await pos.syncNow(), true);
+  assert.equal(pos.unfiscal.length, 0);
+});

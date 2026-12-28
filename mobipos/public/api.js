@@ -34,5 +34,6 @@ export class HttpApi {
   catalog(since) { return this.call('GET', '/catalog' + (since ? '?since=' + encodeURIComponent(since) : '')); }
   collect(req) { return this.call('POST', '/collections', req); }
   collection(id) { return this.call('GET', '/collections/' + encodeURIComponent(id)); }
+  fiscal(ids) { return this.call('GET', '/fiscal?ids=' + ids.map(encodeURIComponent).join(',')); }
   events(events) { return this.call('POST', '/events', { events }); }
 }

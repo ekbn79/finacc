@@ -60,6 +60,18 @@ export class StandIn {
     const status = Date.now() - c.at < 5000 ? 'pending' : c.phone.trim().endsWith('9') ? 'failed' : 'confirmed';
     return { id, status, provider: status === 'confirmed' ? c.provider : null, qr_text: status === 'pending' ? 'SIMULATED MobiPeya payment ' + id : null, pay_url: null, reference: status === 'confirmed' ? 'SIM-' + id.slice(0, 8).toUpperCase() : null, message: status === 'failed' ? 'The customer declined or did not answer' : null };
   }
+  /** Simulated tax authority: numbers each document about three seconds after it reaches the books. */
+  fiscal(token, ids) {
+    const d = this.auth(token), out = [];
+    for (const id of ids.slice(0, 50)) {
+      const f = this.s.fiscal?.[id];
+      if (!f || f.device_id !== d.id) continue;
+      const issued = Date.now() - f.at >= 3000;
+      out.push({ id, status: issued ? 'issued' : 'pending', invoice_number: issued ? f.number : null, verify_url: issued ? 'https://example.com/simulated-receipt/' + f.number : null,
+        issued_at: issued ? new Date(f.at + 3000).toISOString() : null, message: null });
+    }
+    return { results: out };
+  }
   check(ev) {
     const p = ev.payload;
     if (!ev.type.startsWith('sale.')) return null;
@@ -78,6 +90,8 @@ export class StandIn {
     const p = ev.payload, lines = [], dr = (a, n) => n && lines.push([a, n, 0]), cr = (a, n) => n && lines.push([a, 0, n]);
     const v = ++this.s.version;
     if (ev.type.startsWith('sale.')) {
+      this.s.fiscal ??= {};
+      this.s.fiscal[ev.id] = { device_id: ev.device_id, at: Date.now(), number: `SIM-B-${String(Object.keys(this.s.fiscal).length + 1).padStart(4, '0')}` };
       const sale = ev.type === 'sale.completed', [a, b] = sale ? [dr, cr] : [cr, dr];
       for (const x of p.payments) {
         a(ACCOUNTS[x.method], x.amount);
@@ -118,5 +132,6 @@ export class LocalApi {
   catalog(since) { return this.run(() => this.standin.catalog(this.token, since)); }
   collect(r) { return this.run(() => this.standin.collect(this.token, r)); }
   collection(id) { return this.run(() => this.standin.collection(this.token, id)); }
+  fiscal(ids) { return this.run(() => this.standin.fiscal(this.token, ids)); }
   events(list) { return this.run(() => this.standin.events(this.token, list)); }
 }

@@ -26,7 +26,7 @@ export function makeServer(standin = new StandIn(sampleShop())) {
         const route = req.method + ' ' + url.pathname.slice('/api/pos/v1'.length);
         const one = /^GET \/collections\/([\w-]+)$/.exec(route);
         const work = one ? () => standin.collection(token, one[1]) : { 'POST /pair': () => standin.pair(body.code, body.device_name), 'GET /catalog': () => standin.catalog(token, url.searchParams.get('since')),
-          'POST /collections': () => standin.collect(token, body), 'POST /events': () => standin.events(token, body.events) }[route];
+          'GET /fiscal': () => standin.fiscal(token, (url.searchParams.get('ids') || '').split(',')), 'POST /collections': () => standin.collect(token, body), 'POST /events': () => standin.events(token, body.events) }[route];
         if (!work) return send(404, { error: { code: 'not_found', message: 'No such call' } });
         const out = await (queue = queue.catch(() => {}).then(work));
         if (server.dropReplies > 0) { server.dropReplies--; return req.socket.destroy(); }

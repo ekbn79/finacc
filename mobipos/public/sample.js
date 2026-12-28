@@ -11,7 +11,7 @@ const rows = [
   ['Candles, pack of 6', 'Household', 3000, 2100, VAT, 0, '6001000000147'], ['Phone charging', 'Services', 500, 0, VAT, null, ''],
 ];
 export const sampleShop = () => ({
-  business: { id: 'sample', name: 'Sample corner shop', currency: 'MWK', tax_id: null, collections: 'simulated',
+  business: { id: 'sample', name: 'Sample corner shop', currency: 'MWK', tax_id: null, collections: 'simulated', fiscal: 'simulated', address: ['Sample address'],
     mobile_money_providers: ['Airtel Money', 'TNM Mpamba'],
     banks: ['National Bank of Malawi', 'Standard Bank', 'FDH Bank', 'NBS Bank', 'First Capital Bank', 'Ecobank', 'CDH Investment Bank', 'Centenary Bank'] },
   codes: ['TRYMOB1P'],

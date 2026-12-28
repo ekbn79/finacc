@@ -41,6 +41,10 @@ export class Pos extends EventTarget {
   get pending() { return this.events.filter(e => e.status === 'pending'); }
   get rejected() { return this.events.filter(e => e.status === 'rejected'); }
   get sales() { return this.events.filter(e => e.type === 'sale.completed'); }
+  /** Sales and refunds that the tax authority has not numbered yet. */
+  get unfiscal() {
+    return this.device?.business.fiscal ? this.events.filter(e => e.type.startsWith('sale.') && e.status !== 'rejected' && !['issued', 'failed'].includes(e.fiscal?.status)) : [];
+  }
   refundsOf(saleId) { return this.events.filter(e => e.type === 'sale.refunded' && e.payload.sale_event_id === saleId).map(e => e.payload); }
   /** What the books last reported, less what this till has sold and not sent yet. */
   stockOf(id) {
@@ -199,6 +203,7 @@ export class Pos extends EventTarget {
       const api = this.makeApi(this.device.server, this.device.token);
       await this.push(api);
       await this.pull(api);
+      await this.fetchFiscal(api);
       const at = new Date().toISOString();
       await this.store.commit([['meta', { key: 'synced_at', value: at }]]);
       this.sync = { state: 'idle', error: null, code: null, at };
@@ -251,6 +256,20 @@ export class Pos extends EventTarget {
       for (const c of people) writes.push(['customers', c]);
       await this.store.commit(writes);
       this.changed();
+    }
+  }
+  /** The accounting app submits to the MRA; the till only collects the numbers for its receipts. */
+  async fetchFiscal(api) {
+    const want = this.unfiscal.filter(e => e.status === 'synced');
+    for (let i = 0; i < want.length; i += 50) {
+      const part = new Map(want.slice(i, i + 50).map(e => [e.id, e])), r = await api.fiscal([...part.keys()]), writes = [];
+      for (const { id, status, invoice_number = null, verify_url = null, issued_at = null, message = null } of r.results || []) {
+        const e = part.get(id);
+        if (!e || !['issued', 'pending', 'failed'].includes(status)) continue;
+        e.fiscal = { status, invoice_number, verify_url, issued_at, message, mode: this.device.business.fiscal };
+        writes.push(['events', e]);
+      }
+      await this.store.commit(writes);
     }
   }
   api() { return this.makeApi(this.device.server, this.device.token); }

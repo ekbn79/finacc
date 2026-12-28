@@ -61,9 +61,9 @@ dialog::backdrop{background:#0009}dialog form,dialog .in{display:grid;gap:16px;p
 .due{display:flex;justify-content:space-between;align-items:baseline;gap:10px}.due .fig{font-size:34px}
 .slip{background:#fff;color:#0b0b10;border:1px solid #d5ddd8;padding:18px 16px;font-size:15px;display:grid;gap:10px}.slip small{color:#4d5650}.slip .l{display:flex;justify-content:space-between;gap:12px}.slip hr{width:100%;border:0;border-top:1.5px dashed #9aa59e;margin:0}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(76px + env(safe-area-inset-bottom));margin:auto;width:fit-content;max-width:440px;background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;font-weight:550;opacity:0;pointer-events:none}#toast.on{opacity:1}
-.qr{background:#fff;border-radius:12px;width:min(100%,280px);margin:0 auto 12px}.qr svg{display:block;width:100%;height:auto}#code{text-align:center}
+.qr{background:#fff;border-radius:12px;width:min(100%,280px);margin:0 auto 12px}.qr.small{width:132px}.qr svg{display:block;width:100%;height:auto}#code{text-align:center}
 .spin{width:44px;height:44px;border-radius:50%;border:5px solid var(--line);border-top-color:var(--green);animation:s 1s linear infinite}@keyframes s{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.spin{animation-duration:6s}}
 details summary{min-height:44px;display:flex;align-items:center;font-weight:600;cursor:pointer}video{width:100%;border-radius:12px;background:#000}
 .j{border-bottom:1px solid var(--line);padding:10px 0;display:grid;gap:2px}.j div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;font-size:15px}.j .c{padding-left:22px}
-@media print{body{display:block;overflow:visible}body>*:not(dialog){display:none!important}dialog{position:static;max-height:none;width:80mm}dialog .in>*:not(.slip){display:none}.slip{border:0;padding:0}}
+@media print{body{display:block;overflow:visible}body>*:not(dialog){display:none!important}dialog{position:static;max-height:none;width:80mm}dialog .in>*:not(#slip){display:none}.slip{border:0;padding:0}}
