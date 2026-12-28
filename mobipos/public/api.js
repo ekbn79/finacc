@@ -1,0 +1,38 @@
+// The only module that knows how the EKBN MobiFinAcc App API v1 is reached.
+export class ApiError extends Error {
+  constructor(status, code, message, body) { super(message || code); Object.assign(this, { status, code, body }); }
+}
+export class NetworkError extends Error {}
+
+export function cleanServerUrl(text) {
+  let u;
+  try { u = new URL(/^[a-z]+:\/\//i.test(text.trim()) ? text.trim() : 'https://' + text.trim()); } catch { throw new Error('That address is not valid'); }
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(u.hostname);
+  if (u.protocol !== 'https:' && !(u.protocol === 'http:' && local)) throw new Error('The address must start with https://');
+  return u.origin + u.pathname.replace(/\/+$/, '');
+}
+
+export class HttpApi {
+  constructor(server, token) { this.server = server; this.token = token; }
+  async call(method, path, body) {
+    let res, data = null;
+    try {
+      res = await fetch(this.server + '/api/pos/v1' + path, {
+        method, signal: AbortSignal.timeout(20000), cache: 'no-store', credentials: 'omit',
+        headers: { ...(body && { 'Content-Type': 'application/json' }), ...(this.token && { Authorization: 'Bearer ' + this.token }) },
+        body: body && JSON.stringify(body),
+      });
+      const text = await res.text();
+      try { data = JSON.parse(text); } catch { /* handled below */ }
+    } catch (e) { throw new NetworkError('No connection to the accounting app', { cause: e }); }
+    if (!res.ok) throw new ApiError(res.status, data?.error?.code || 'http_' + res.status, data?.error?.message, data?.error);
+    // Captive portals on mobile networks answer 200 with a login page.
+    if (!data) throw new NetworkError('The network answered instead of the accounting app');
+    return data;
+  }
+  pair(code, device_name) { return this.call('POST', '/pair', { code, device_name }); }
+  catalog(since) { return this.call('GET', '/catalog' + (since ? '?since=' + encodeURIComponent(since) : '')); }
+  collect(req) { return this.call('POST', '/collections', req); }
+  collection(id) { return this.call('GET', '/collections/' + encodeURIComponent(id)); }
+  events(events) { return this.call('POST', '/events', { events }); }
+}
