@@ -25,9 +25,10 @@ export class HttpApi {
       const text = await res.text();
       try { data = JSON.parse(text); } catch { /* handled below */ }
     } catch (e) { throw new NetworkError('No connection to the accounting app', { cause: e }); }
-    if (!res.ok) throw new ApiError(res.status, data?.error?.code || 'http_' + res.status, data?.error?.message, { ...data, ...data?.error });
-    // Captive portals on mobile networks answer 200 with a login page.
-    if (!data) throw new NetworkError('The network answered instead of the accounting app');
+    // Mobile network login pages, robot checks and hosting error pages answer in place of the accounting app,
+    // with any status. Only the app's own JSON counts as an answer, so nothing is dropped because of them.
+    if (!data || typeof data !== 'object' || (!res.ok && !data.error?.code)) throw new NetworkError('A web page answered instead of the accounting app. It may be a network login page or a robot check on the website.');
+    if (!res.ok) throw new ApiError(res.status, data.error.code, data.error.message, { ...data, ...data.error });
     return data;
   }
   pair(code, device_name) { return this.call('POST', '/pair', { code, device_name }); }

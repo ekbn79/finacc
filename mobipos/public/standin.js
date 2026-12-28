@@ -66,10 +66,10 @@ export class StandIn {
     for (const id of ids.slice(0, 50)) {
       const f = this.s.fiscal?.[id];
       if (!f || f.device_id !== d.id) continue;
-      if (f.manual) { out.push({ id, status: 'manual', invoice_number: null, verify_url: null, issued_at: null, message: 'The owner reports this refund to the MRA.' }); continue; }
+      if (f.manual) { out.push({ id, status: 'manual', invoice_number: null, verify_url: null, issued_at: null, mode: 'simulated', message: 'The owner reports this refund to the MRA.' }); continue; }
       const issued = Date.now() - f.at >= 3000;
       out.push({ id, status: issued ? 'issued' : 'pending', invoice_number: issued ? f.number : null, verify_url: issued ? 'https://example.com/simulated-receipt/' + f.number : null,
-        issued_at: issued ? new Date(f.at + 3000).toISOString() : null, message: null });
+        issued_at: issued ? new Date(f.at + 3000).toISOString() : null, mode: 'simulated', message: null });
     }
     return { results: out };
   }

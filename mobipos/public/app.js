@@ -280,11 +280,13 @@ function slipText(ev) {
 const httpsUrl = u => { try { return new URL(u).protocol === 'https:' ? u : null; } catch { return null; } };
 /** The words under a receipt. It is called fiscal only when the MRA itself has numbered it. */
 function fiscalText(ev) {
-  const f = ev.fiscal, mode = f?.mode || pos.device.business.fiscal;
-  if (!mode) return ['Shop receipt. Not an MRA fiscal receipt.'];
-  if (f?.status === 'issued') return mode === 'live' ? ['MRA fiscal receipt ' + f.invoice_number, httpsUrl(f.verify_url)].filter(Boolean) : ['Simulated MRA number ' + f.invoice_number, 'Not a fiscal receipt.'];
+  const f = ev.fiscal;
+  // The mode comes with each number: a practice number stays a practice number after the shop goes live.
+  if (f?.status === 'issued') return f.mode === 'live' ? ['MRA fiscal receipt ' + f.invoice_number, httpsUrl(f.verify_url)].filter(Boolean)
+    : [`${f.mode === 'sandbox' ? 'MRA test' : 'Simulated MRA'} number ${f.invoice_number}`, 'Not a fiscal receipt.'];
   if (f?.status === 'failed') return ['Not a fiscal receipt. The MRA did not accept it: ' + (f.message || 'no reason given')];
   if (f?.status === 'manual' || f?.status === 'not_required') return ['Not a fiscal receipt.', f.message].filter(Boolean);
+  if (!pos.device.business.fiscal) return ['Shop receipt. Not an MRA fiscal receipt.'];
   return ['Not a fiscal receipt yet. The MRA number is pending.'];
 }
 function fiscalBlock(ev) {
@@ -359,7 +361,7 @@ function drawSync() {
   const s = pos.sync, n = pos.pending.length, st = standin?.s;
   const msg = { chain_broken: 'The sales record on this phone was changed outside MobiPOS. Nothing more will be sent until the owner checks it.', device_revoked: 'The owner disconnected this till. Pair it again to send the waiting sales.', unauthorized: 'This till is no longer known. Pair it again to send the waiting sales.' }[s.code] || s.error;
   $('main').innerHTML = `<div class="page"><div class="big"><span>${n ? 'Waiting to be sent' : 'Everything is in the books'}</span><span class="fig">${n} ${n === 1 ? 'record' : 'records'}</span><span>${s.at ? 'Last synced ' + esc(time(s.at)) : 'Not synced yet'}</span></div>
-    ${s.state === 'offline' ? '<p class="warn">No connection to the accounting app. Keep selling. Sales are saved on this phone and sent when the network returns.</p>' : ''}${s.state === 'error' ? `<p class="bad">${esc(msg)}</p>` : ''}
+    ${s.state === 'offline' ? `<p class="warn">${esc(s.error)}${/[.]$/.test(s.error) ? '' : '.'} Keep selling. Sales are saved on this phone and sent when the connection works again.</p>` : ''}${s.state === 'error' ? `<p class="bad">${esc(msg)}</p>` : ''}
     ${store.persistent ? '' : '<p class="bad">This browser is not saving data. Sales will be lost when the page closes.</p>'}
     ${demo ? `<label class="check"><input type="checkbox" id="net" ${LocalApi.online ? 'checked' : ''}>Mobile network is on<small>Switch it off, sell something, then switch it on.</small></label>` : ''}
     <div class="row"><button class="go grow" data-do="sync" ${s.state === 'busy' ? 'disabled' : ''}>${s.state === 'busy' ? 'Syncing…' : 'Sync now'}</button>${demo ? '<button class="line" data-do="resetDemo">Start the sample again</button>' : '<button class="line" data-do="repair">Pair again</button>'}</div>

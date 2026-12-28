@@ -14,7 +14,7 @@ let child, out, fx, sugar, delivery;
 // The server logs requests to the same stream.
 const nextLine = async () => { for (;;) { const l = JSON.parse((await out.next()).value); if (l.pair_code) return l; } };
 before(async () => {
-  child = spawn(process.execPath, ['test/pos-fixture.js', '0'], { cwd: dir, stdio: ['pipe', 'pipe', 'inherit'] });
+  child = spawn(process.execPath, ['test/pos-fixture.js', '0'], { cwd: dir, env: { ...process.env, FISCAL: '1' }, stdio: ['pipe', 'pipe', 'inherit'] });
   out = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
   fx = await nextLine();
   [sugar, delivery] = fx.products;
@@ -123,4 +123,16 @@ test('a MobiPeya collection confirms and settles a sale', async () => {
   assert.equal(r.status, 'confirmed'); assert.ok(r.reference);
   await pos.sell({ cashier: 'Grace', cart: [{ product_id: sugar, qty: 1000 }], payments: [{ method: 'mobile_money', provider: r.provider, amount: 340000, reference: r.reference, collection_id: req.id }] });
   await sync();
+});
+
+test('simulated MRA numbers come back for sales, and refunds are left to the owner', async () => {
+  const { pos, cash, sync } = await till('Fiscal');
+  const sale = await cash(sugar, 1000);
+  const refund = await pos.refund({ sale_id: sale.id, asked: { [sugar]: 1000 }, method: 'cash', reason: 'Damaged', restock: true, cashier: 'Grace' });
+  await sync();
+  assert.equal(pos.device.business.fiscal, 'simulated');
+  for (let i = 0; i < 25 && pos.unfiscal.length; i++) { await new Promise(f => setTimeout(f, 600)); await sync(); }
+  const [s, r] = [sale, refund].map(x => pos.events.find(e => e.id === x.id).fiscal);
+  assert.equal(s.status, 'issued'); assert.equal(s.mode, 'simulated'); assert.match(s.invoice_number, /^SIM-/);
+  assert.equal(r.status, 'manual'); assert.ok(r.message);
 });

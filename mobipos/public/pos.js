@@ -265,10 +265,10 @@ export class Pos extends EventTarget {
     const want = this.unfiscal.filter(e => e.status === 'synced');
     for (let i = 0; i < want.length; i += 50) {
       const part = new Map(want.slice(i, i + 50).map(e => [e.id, e])), r = await api.fiscal([...part.keys()]), writes = [];
-      for (const { id, status, invoice_number = null, verify_url = null, issued_at = null, message = null } of r.results || []) {
+      for (const { id, status, invoice_number = null, verify_url = null, issued_at = null, message = null, mode = null } of r.results || []) {
         const e = part.get(id);
         if (!e || !(status === 'pending' || FISCAL_FINAL.includes(status))) continue;
-        e.fiscal = { status, invoice_number, verify_url, issued_at, message, mode: this.device.business.fiscal };
+        e.fiscal = { status, invoice_number, verify_url, issued_at, message, mode };
         writes.push(['events', e]);
       }
       await this.store.commit(writes);

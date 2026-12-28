@@ -17,6 +17,7 @@ export function makeServer(standin = new StandIn(sampleShop())) {
     const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'GET, POST' };
     const send = (status, body) => { res.writeHead(status, { 'Content-Type': 'application/json', ...cors }); res.end(JSON.stringify(body)); };
     if (url.pathname.startsWith('/api/pos/v1/')) {
+      if (server.robotCheck) return res.writeHead(server.robotCheck, { 'Content-Type': 'text/html', 'Access-Control-Allow-Origin': '*' }).end('<html><title>Are you a robot?</title></html>');
       if (req.method === 'OPTIONS') return res.writeHead(204, cors).end();
       try {
         const chunks = []; let size = 0;

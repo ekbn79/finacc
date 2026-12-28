@@ -221,3 +221,19 @@ test('a server without MRA support is never asked for numbers', async t => {
   assert.equal(await pos.syncNow(), true);
   assert.equal(pos.unfiscal.length, 0);
 });
+
+test('a robot check or login page counts as offline and loses nothing', async t => {
+  const { server, pos, cash, books } = await till(t);
+  await pos.syncNow();
+  await cash([{ product_id: 'p1', qty: 1000 }]);
+  for (const status of [200, 401, 403, 409, 429, 503]) {
+    server.robotCheck = status;
+    assert.equal(await pos.syncNow(), false);
+    assert.equal(pos.sync.state, 'offline', String(status));
+    assert.equal(pos.pending.length, 1);
+    await assert.rejects(pos.api().collection('x'), e => e.status === undefined && /web page answered/.test(e.message));
+  }
+  server.robotCheck = 0;
+  assert.equal(await pos.syncNow(), true);
+  assert.equal(books.journal.length, 1);
+});
