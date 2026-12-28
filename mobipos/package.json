@@ -6,7 +6,8 @@
   "description": "MobiPOS: offline-first mobile point of sale that syncs with EKBN MobiFinAcc App",
   "scripts": {
     "start": "node server/test-server.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:integration": "node --test integration/*.test.mjs"
   },
   "engines": { "node": ">=22" }
 }

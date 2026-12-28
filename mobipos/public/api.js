@@ -25,7 +25,7 @@ export class HttpApi {
       const text = await res.text();
       try { data = JSON.parse(text); } catch { /* handled below */ }
     } catch (e) { throw new NetworkError('No connection to the accounting app', { cause: e }); }
-    if (!res.ok) throw new ApiError(res.status, data?.error?.code || 'http_' + res.status, data?.error?.message, data?.error);
+    if (!res.ok) throw new ApiError(res.status, data?.error?.code || 'http_' + res.status, data?.error?.message, { ...data, ...data?.error });
     // Captive portals on mobile networks answer 200 with a login page.
     if (!data) throw new NetworkError('The network answered instead of the accounting app');
     return data;

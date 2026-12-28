@@ -37,10 +37,14 @@ test('money: line, tax and typed amounts', () => {
   assert.equal(canonical({ b: 1, a: [null, true, 'é'] }), '{"a":[null,true,"é"],"b":1}');
 });
 
-test('partial refunds add up to exactly the sale', () => {
-  const sale = { lines: [buildLine({ id: 'a', name: 'A', price: 333, tax_bp: 1500 }, 3000, 1)] }, done = [];
-  for (let i = 0; i < 3; i++) done.push({ lines: buildRefundLines(sale, done, { a: 1000 }) });
-  for (const k of ['total', 'tax', 'discount']) assert.equal(done.reduce((s, r) => s + r.lines[0][k], 0), sale.lines[0][k]);
+test('partial refunds give back exactly what was paid, on valid lines', () => {
+  let sale, done;
+  for (const discount of [0, 1, 2, 100, 998]) {
+    sale = { lines: [buildLine({ id: 'a', name: 'A', price: 333, tax_bp: 1750 }, 3000, discount)] }; done = [];
+    for (let i = 0; i < 3; i++) done.push({ lines: buildRefundLines(sale, done, { a: 1000 }) });
+    assert.equal(done.reduce((s, r) => s + r.lines[0].total, 0), sale.lines[0].total);
+    for (const { lines: [l] } of done) assert.deepEqual(l, buildLine({ id: 'a', name: 'A', price: 333, tax_bp: 1750 }, 1000, l.discount));
+  }
   assert.throws(() => buildRefundLines(sale, done, { a: 1000 }), /Only 0/);
 });
 
@@ -147,6 +151,9 @@ test('credit limit, refunds and the drawer count', async t => {
   const { pos, cash, books } = await till(t);
   await assert.rejects(pos.sell({ cashier: 'T', customer_id: 'c1', cart: [{ product_id: 'p13', qty: 20000 }], payments: [{ method: 'account', amount: 25000000 }] }), /credit limit/);
   await assert.rejects(pos.sell({ cashier: 'T', cart: [{ product_id: 'p1', qty: 1000 }], payments: [{ method: 'cash', amount: 1 }] }), /add up/);
+  assert.equal(pos.creditLeft('c2'), 40000000);
+  pos.customers.get('c2').credit_limit = 0;
+  assert.equal(pos.creditLeft('c2'), Infinity);
   const sale = await cash([{ product_id: 'p1', qty: 2000 }]);
   await pos.refund({ sale_id: sale.id, asked: { p1: 1000 }, method: 'cash', reason: 'Damaged', restock: false, cashier: 'Grace' });
   await pos.moveCash('Grace', 'out', 10000, 'Bank deposit');

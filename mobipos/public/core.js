@@ -24,8 +24,9 @@ export function sumLines(lines) {
   return { subtotal: total - tax, tax, total };
 }
 
-/** Refund lines for the asked quantities, never more than what is left of the sale. The last part of a
- *  line refunds exactly the remaining cents, so partial refunds always add up to the original. */
+/** Refund lines for the asked quantities, never more than what is left of the sale. Totals
+ *  are rounded cumulatively, so refunding whole units bit by bit gives back exactly what was paid. Each
+ *  line still follows the contract: total = quantity x price - discount, with tax worked out from total. */
 export function buildRefundLines(sale, earlierRefunds, asked) {
   const out = [];
   for (const line of sale.lines) {
@@ -35,8 +36,9 @@ export function buildRefundLines(sale, earlierRefunds, asked) {
     const sum = k => done.reduce((s, l) => s + l[k], 0);
     const left = line.qty - sum('qty');
     if (qty < 0 || qty > left) throw new Error(`Only ${fmtQty(left)} of ${line.name} can still be refunded`);
-    const part = k => qty === left ? line[k] - sum(k) : Math.min(divRound(line[k] * qty, line.qty), line[k] - sum(k));
-    out.push({ ...line, qty, discount: part('discount'), tax: part('tax'), total: part('total') });
+    const gross = grossOf(qty, line.unit_price), due = divRound(line.total * (sum('qty') + qty), line.qty) - sum('total');
+    const total = Math.max(0, Math.min(gross, due));
+    out.push({ ...line, qty, discount: gross - total, tax: taxOf(total, line.tax_bp), total });
   }
   if (!out.length) throw new Error('Choose at least one item to refund');
   return out;

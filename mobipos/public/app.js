@@ -177,7 +177,7 @@ function paySheet() {
         <button type="button" class="link" data-do="typed">Customer already paid? Enter the reference</button>` : `<label>Network<select id="pp">${(b.mobile_money_providers || []).map(x => `<option>${esc(x)}</option>`).join('')}</select></label><label>Payment reference<input id="pr" autocomplete="off"></label><small>${b.collections ? 'No network, so type the reference from the customer’s message. ' : ''}It stays unverified until the books match it.</small>`}` : ''}
     ${payWith === 'eft' ? `<label>Bank<select id="pp">${(b.banks || []).map(x => `<option>${esc(x)}</option>`).join('')}</select></label><label>Payment reference<input id="pr" autocomplete="off"></label><small>It stays unverified until it is matched to the bank statement.</small>` : ''}
     ${payWith === 'card' ? `<label>Slip number from the card machine<input id="pr" autocomplete="off"></label>` : ''}
-    ${payWith === 'account' ? `<label>Customer<select id="pc"><option value="">Choose a customer</option>${[...pos.customers.values()].filter(x => x.active).map(x => `<option value="${esc(x.id)}" ${x.id === c?.id ? 'selected' : ''}>${esc(x.name)}, can take ${esc(money(Math.max(0, x.credit_limit - pos.owedBy(x.id))))}</option>`).join('')}</select></label>` : ''}
+    ${payWith === 'account' ? `<label>Customer<select id="pc"><option value="">Choose a customer</option>${[...pos.customers.values()].filter(x => x.active).map(x => `<option value="${esc(x.id)}" ${x.id === c?.id ? 'selected' : ''}>${esc(x.name)}, ${pos.creditLeft(x.id) === Infinity ? 'no limit' : 'can take ' + esc(money(pos.creditLeft(x.id)))}</option>`).join('')}</select></label>` : ''}
     <p class="bad" id="err" role="alert"></p><button class="go">${live ? 'Show payment code' : 'Confirm payment'}</button></form>`, {
     typed() { const s = pos.sync.state; pos.sync.state = 'offline'; paySheet(); pos.sync.state = s; },
     pay: async () => {
@@ -194,7 +194,7 @@ function paySheet() {
         const who = pos.customers.get($('pc').value);
         if (!who) throw new Error('Choose a customer');
         if (draft.payments.some(x => x.method === 'account')) throw new Error('One account payment per sale');
-        if (pos.owedBy(who.id) + n > who.credit_limit) throw new Error(`${who.name} would go over their credit limit`);
+        if (n > pos.creditLeft(who.id)) throw new Error(`${who.name} would go over their credit limit`);
         draft.customer_id = who.id;
       }
       draft.payments.push(p); await saveDraft(); drawSell(); paySheet();

@@ -1,6 +1,6 @@
 // A small stand-in for the EKBN MobiFinAcc App side of the sync API. It powers the sample shop and the
 // tests. It is not the accounting app: it keeps only what is needed to check that MobiPOS syncs correctly.
-import { ZERO_HASH, buildLine, hashEvent, stockDeltas, sumLines, taxOf } from './core.js';
+import { ZERO_HASH, buildLine, hashEvent, stockDeltas, sumLines } from './core.js';
 import { ApiError, NetworkError } from './api.js';
 
 const ACCOUNTS = { cash: 'Cash', mobile_money: 'Mobile money clearing', eft: 'EFT clearing', card: 'Card clearing', account: 'Receivables' };
@@ -65,10 +65,8 @@ export class StandIn {
     if (!ev.type.startsWith('sale.')) return null;
     for (const l of p.lines) {
       if (!this.s.products.some(x => x.id === l.product_id)) return 'Unknown product';
-      if (ev.type === 'sale.completed') {
-        const want = buildLine({ id: l.product_id, name: l.name, price: l.unit_price, tax_bp: l.tax_bp }, l.qty, l.discount);
-        if (want.total !== l.total || want.tax !== taxOf(l.total, l.tax_bp) || want.tax !== l.tax) return 'A line does not add up';
-      }
+      const want = buildLine({ id: l.product_id, name: l.name, price: l.unit_price, tax_bp: l.tax_bp }, l.qty, l.discount);
+      if (want.total !== l.total || want.tax !== l.tax) return 'A line does not add up';
     }
     const s = sumLines(p.lines);
     if (s.total !== p.total || s.tax !== p.tax || s.subtotal !== p.subtotal) return 'The total does not add up';
