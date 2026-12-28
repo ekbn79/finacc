@@ -1,0 +1,12 @@
+{
+  "name": "mobipos",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "MobiPOS: offline-first mobile point of sale that syncs with EKBN MobiFinAcc App",
+  "scripts": {
+    "start": "node server/test-server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": { "node": ">=22" }
+}
